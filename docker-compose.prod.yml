@@ -1,0 +1,340 @@
+version: "3.8"
+
+# Production Docker Compose — all services for 300+ user deployment
+# Usage: docker compose -f docker-compose.prod.yml up -d --build
+
+x-common-env: &common-env
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: ai_platform
+  DB_USER: ai_platform
+  DB_PASSWORD: ${DB_PASSWORD:-ai_platform_dev}
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_USER: ${RABBITMQ_USER:-guest}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+  QDRANT_HOST: qdrant
+  QDRANT_PORT: "6333"
+  LLM_OLLAMA_BASE_URL: http://ollama:11434
+  STORAGE_LOCAL_BASE_PATH: /data/storage
+  EMBEDDING_DEFAULT_MODEL: nomic-embed-text
+  EMBEDDING_DIMENSIONS: "768"
+
+x-worker-base: &worker-base
+  build:
+    context: .
+    dockerfile: deployment/docker/Dockerfile.worker
+  env_file: .env
+  environment:
+    <<: *common-env
+  volumes:
+    - storage_data:/data/storage
+  depends_on:
+    rabbitmq:
+      condition: service_healthy
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  # ═══════════════════════════════════════════════════════
+  # INFRASTRUCTURE
+  # ═══════════════════════════════════════════════════════
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ai_platform
+      POSTGRES_USER: ai_platform
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-ai_platform_dev}
+      POSTGRES_MAX_CONNECTIONS: "200"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ai_platform -d ai_platform"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: "2"
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --maxmemory 512mb --maxmemory-policy allkeys-lru
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    environment:
+      QDRANT__SERVICE__GRPC_PORT: "6334"
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:6333/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: "2"
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+          cpus: "4"
+    restart: unless-stopped
+
+  # ═══════════════════════════════════════════════════════
+  # DATABASE MIGRATIONS
+  # ═══════════════════════════════════════════════════════
+
+  flyway:
+    image: flyway/flyway:10
+    command: migrate
+    volumes:
+      - ./ai_platform_runtime/migrations/sql:/flyway/sql
+      - ./ai_platform_runtime/migrations/flyway.conf:/flyway/conf/flyway.conf
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/ai_platform
+      FLYWAY_USER: ai_platform
+      FLYWAY_PASSWORD: ${DB_PASSWORD:-ai_platform_dev}
+
+  # ═══════════════════════════════════════════════════════
+  # API SERVERS (scale horizontally)
+  # ═══════════════════════════════════════════════════════
+
+  api:
+    build:
+      context: .
+      dockerfile: deployment/docker/Dockerfile.api
+    ports:
+      - "8000:8000"
+    env_file: .env
+    environment:
+      <<: *common-env
+      APP_DEBUG: "false"
+      DB_MIN_CONNECTIONS: "10"
+      DB_MAX_CONNECTIONS: "30"
+      APP_WORKERS: "4"
+    volumes:
+      - storage_data:/data/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      flyway:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          memory: 1G
+          cpus: "2"
+    restart: unless-stopped
+
+  # ═══════════════════════════════════════════════════════
+  # FRONTEND
+  # ═══════════════════════════════════════════════════════
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    ports:
+      - "80:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    restart: unless-stopped
+
+  # ═══════════════════════════════════════════════════════
+  # CELERY WORKERS (each independently scalable)
+  # ═══════════════════════════════════════════════════════
+
+  # Parser Worker — CPU-intensive document extraction
+  parser-worker:
+    <<: *worker-base
+    command: >
+      celery -A ai_platform_runtime.workers.celery_app worker
+      -Q document.extract
+      -c 3
+      --loglevel=info
+      -n parser@%h
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          memory: 1G
+          cpus: "2"
+
+  # Embedding Worker — GPU/CPU for embedding generation
+  embedding-worker:
+    <<: *worker-base
+    command: >
+      celery -A ai_platform_runtime.workers.celery_app worker
+      -Q document.embedding
+      -c 4
+      --loglevel=info
+      -n embedding@%h
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          memory: 2G
+          cpus: "2"
+
+  # Indexing Worker — Qdrant upsert operations
+  indexing-worker:
+    <<: *worker-base
+    command: >
+      celery -A ai_platform_runtime.workers.celery_app worker
+      -Q document.index
+      -c 4
+      --loglevel=info
+      -n indexing@%h
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1"
+
+  # General Worker — default queue, misc tasks
+  general-worker:
+    <<: *worker-base
+    command: >
+      celery -A ai_platform_runtime.workers.celery_app worker
+      -Q default
+      -c 2
+      --loglevel=info
+      -n general@%h
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1"
+
+  # Celery Beat — periodic task scheduler
+  celery-beat:
+    <<: *worker-base
+    command: >
+      celery -A ai_platform_runtime.workers.celery_app beat
+      --loglevel=info
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          memory: 256M
+
+  # Celery Flower — worker monitoring dashboard
+  flower:
+    <<: *worker-base
+    command: >
+      celery -A ai_platform_runtime.workers.celery_app flower
+      --port=5555
+      --broker_api=http://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:15672/api/
+    ports:
+      - "5555:5555"
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # ═══════════════════════════════════════════════════════
+  # MONITORING
+  # ═══════════════════════════════════════════════════════
+
+  # Prometheus — metrics collection
+  # prometheus:
+  #   image: prom/prometheus:latest
+  #   ports:
+  #     - "9090:9090"
+  #   volumes:
+  #     - ./deployment/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+  #   restart: unless-stopped
+
+  # Grafana — dashboards
+  # grafana:
+  #   image: grafana/grafana:latest
+  #   ports:
+  #     - "3000:3000"
+  #   restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+  qdrant_data:
+  storage_data:
+  ollama_data:

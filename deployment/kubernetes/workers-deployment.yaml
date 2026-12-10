@@ -1,0 +1,154 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: parser-worker
+  namespace: neusix-ai
+  labels:
+    app: parser-worker
+    tier: worker
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: parser-worker
+  template:
+    metadata:
+      labels:
+        app: parser-worker
+        tier: worker
+    spec:
+      containers:
+        - name: worker
+          image: neusix-ai-platform/worker:latest
+          command:
+            - celery
+            - -A
+            - ai_platform_runtime.workers.celery_app
+            - worker
+            - -Q
+            - document.extract
+            - -c
+            - "3"
+            - --loglevel=info
+            - -n
+            - parser@%h
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secrets
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 1Gi
+          volumeMounts:
+            - name: storage
+              mountPath: /data/storage
+      volumes:
+        - name: storage
+          persistentVolumeClaim:
+            claimName: storage-pvc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: embedding-worker
+  namespace: neusix-ai
+  labels:
+    app: embedding-worker
+    tier: worker
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: embedding-worker
+  template:
+    metadata:
+      labels:
+        app: embedding-worker
+        tier: worker
+    spec:
+      containers:
+        - name: worker
+          image: neusix-ai-platform/worker:latest
+          command:
+            - celery
+            - -A
+            - ai_platform_runtime.workers.celery_app
+            - worker
+            - -Q
+            - document.embedding
+            - -c
+            - "4"
+            - --loglevel=info
+            - -n
+            - embedding@%h
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secrets
+          resources:
+            requests:
+              cpu: "1"
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          volumeMounts:
+            - name: storage
+              mountPath: /data/storage
+      volumes:
+        - name: storage
+          persistentVolumeClaim:
+            claimName: storage-pvc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: indexing-worker
+  namespace: neusix-ai
+  labels:
+    app: indexing-worker
+    tier: worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: indexing-worker
+  template:
+    metadata:
+      labels:
+        app: indexing-worker
+        tier: worker
+    spec:
+      containers:
+        - name: worker
+          image: neusix-ai-platform/worker:latest
+          command:
+            - celery
+            - -A
+            - ai_platform_runtime.workers.celery_app
+            - worker
+            - -Q
+            - document.index
+            - -c
+            - "4"
+            - --loglevel=info
+            - -n
+            - indexing@%h
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secrets
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi

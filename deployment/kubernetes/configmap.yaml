@@ -1,0 +1,40 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: neusix-ai
+data:
+  APP_APP_NAME: "Neusix AI Platform"
+  APP_DEBUG: "false"
+  APP_LOG_FORMAT: "json"
+  DB_HOST: "postgres"
+  DB_PORT: "5432"
+  DB_NAME: "ai_platform"
+  DB_MIN_CONNECTIONS: "10"
+  DB_MAX_CONNECTIONS: "30"
+  REDIS_HOST: "redis"
+  REDIS_PORT: "6379"
+  RABBITMQ_HOST: "rabbitmq"
+  RABBITMQ_PORT: "5672"
+  QDRANT_HOST: "qdrant"
+  QDRANT_PORT: "6333"
+  LLM_DEFAULT_PROVIDER: "ollama"
+  LLM_DEFAULT_MODEL: "llama3.2"
+  LLM_OLLAMA_BASE_URL: "http://ollama:11434"
+  EMBEDDING_DEFAULT_MODEL: "nomic-embed-text"
+  EMBEDDING_DIMENSIONS: "768"
+  STORAGE_TYPE: "local"
+  STORAGE_LOCAL_BASE_PATH: "/data/storage"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: app-secrets
+  namespace: neusix-ai
+type: Opaque
+stringData:
+  DB_USER: "ai_platform"
+  DB_PASSWORD: "CHANGE_IN_PRODUCTION"
+  RABBITMQ_USER: "ai_platform"
+  RABBITMQ_PASSWORD: "CHANGE_IN_PRODUCTION"
+  AUTH_SECRET_KEY: "CHANGE_IN_PRODUCTION_USE_64_CHAR_RANDOM"
