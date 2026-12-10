@@ -1,20 +1,17 @@
 -- V010: Seed default platform data for development
 
+-- Default product
 INSERT INTO platform.products (code, name, description)
-VALUES ('aham', 'AHAM', 'Enterprise knowledge management and AI workflow automation')
-ON CONFLICT (code) DO NOTHING;
-
-INSERT INTO platform.products (code, name, description)
-VALUES ('peoplepulse', 'PeoplePulse', 'HRMS, recruitment, and HR automation')
+VALUES ('default', 'Neusix AI Platform', 'Default product for AI platform development and testing')
 ON CONFLICT (code) DO NOTHING;
 
 -- Default tenant for development
 INSERT INTO platform.tenants (product_id, code, name)
 SELECT p.id, 'dev-tenant', 'Development Tenant'
-FROM platform.products p WHERE p.code = 'aham'
+FROM platform.products p WHERE p.code = 'default'
 ON CONFLICT (product_id, code) DO NOTHING;
 
--- Default role permissions for AHAM
+-- Default role permissions
 INSERT INTO platform.role_permissions (product_id, role_name, permission, resource_type)
 SELECT p.id, role_name, permission, resource_type
 FROM platform.products p,
@@ -34,5 +31,5 @@ FROM platform.products p,
          ('viewer', 'conversation:read', 'conversation'),
          ('viewer', 'knowledge:search', 'knowledge')
      ) AS perms(role_name, permission, resource_type)
-WHERE p.code = 'aham'
+WHERE p.code = 'default'
 ON CONFLICT (product_id, role_name, permission, resource_type) DO NOTHING;

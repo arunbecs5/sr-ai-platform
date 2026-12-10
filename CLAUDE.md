@@ -4,7 +4,7 @@ This file helps AI assistants (Claude, Copilot, etc.) understand the system arch
 
 ## What This Project Is
 
-A **reusable, multi-tenant Conversational AI and Agent Intelligence Platform**. It is NOT a chatbot — it's a platform that multiple business applications (AHAM, PeoplePulse, etc.) integrate with to get AI capabilities without rebuilding AI infrastructure.
+A **reusable, multi-tenant Conversational AI and Agent Intelligence Platform**. It is NOT a chatbot — it's a platform that multiple AI-enabled enterprise applications integrate with to get AI capabilities without rebuilding AI infrastructure.
 
 ## Tech Stack
 

@@ -6,7 +6,7 @@ A reusable, multi-tenant AI application development platform providing conversat
 
 ## Design Principles
 
-1. **Platform-first** — build AI infrastructure once, consumed by multiple products (AHAM, PeoplePulse, etc.)
+1. **Platform-first** — build AI infrastructure once, consumed by multiple AI-enabled applications
 2. **Multi-tenant isolation** — every resource scoped by product_id + tenant_id
 3. **Provider-independent** — abstract interfaces for LLM, embedding, storage, vector DB, message bus
 4. **Async-first** — FastAPI + asyncpg, background workers via Celery + RabbitMQ

@@ -40,7 +40,7 @@ async def _resolve_dev_context() -> AuthContext:
             SELECT t.id AS tenant_id, t.product_id
             FROM platform.tenants t
             JOIN platform.products p ON p.id = t.product_id
-            WHERE p.code = 'aham' AND t.code = 'dev-tenant'
+            WHERE p.code = 'default' AND t.code = 'dev-tenant'
             """
         )
 

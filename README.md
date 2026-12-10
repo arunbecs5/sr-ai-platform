@@ -2,7 +2,7 @@
 
 A reusable, multi-tenant Conversational AI and Agent Intelligence Platform for building AI-powered enterprise applications.
 
-Designed as a common AI foundation that can be integrated with multiple products (AHAM, PeoplePulse, and future applications) without duplicating AI infrastructure.
+Designed as a common AI foundation that can be integrated with multiple enterprise applications without duplicating AI infrastructure.
 
 ## What's Implemented
 

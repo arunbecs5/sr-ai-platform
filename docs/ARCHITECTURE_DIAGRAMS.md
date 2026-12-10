@@ -5,8 +5,8 @@
 ```mermaid
 graph TB
     subgraph Clients["Client Applications"]
-        AHAM["AHAM<br/>(Enterprise Knowledge)"]
-        PP["PeoplePulse<br/>(HRMS)"]
+        APP1["Enterprise App 1"]
+        APP2["Enterprise App 2"]
         FUTURE["Future AI Apps"]
         UI["React Frontend<br/>:5173"]
     end
